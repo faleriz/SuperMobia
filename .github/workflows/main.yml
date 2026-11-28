@@ -1,0 +1,55 @@
+name: Build SuperMobia APK
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # llama.cpp release tag that superapi_llama.cpp was written against
+  LLAMA_CPP_TAG: b6000
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Fetch llama.cpp
+        run: sh tools/fetch_llama.sh
+
+      - name: Create Android scaffold
+        run: |
+          flutter create --platforms=android --project-name supermobia --org dev.supermobia .
+          rm -rf test
+          python3 tools/patch_android.py
+
+      - run: flutter pub get
+
+      - name: Check Coolicons SVG icons
+        run: python3 tools/check_icons.py
+
+      - name: Patch cached plugins compileSdk
+        run: python3 tools/patch_plugins.py
+
+      - run: dart run flutter_launcher_icons
+
+      - name: Build release APK (arm64)
+        run: flutter build apk --release --no-tree-shake-icons --target-platform android-arm64
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4096m -Dorg.gradle.daemon=false"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: supermobia-apk
+          path: build/app/outputs/flutter-apk/*.apk
